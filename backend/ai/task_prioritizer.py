@@ -1,3 +1,4 @@
+
 import os
 import json
 from openai import OpenAI
@@ -12,62 +13,42 @@ client = OpenAI(api_key=api_key) if api_key else None
 def generate_fallback_priorities(tasks):
     prioritized_tasks = []
 
-    for task in tasks:
-        status = str(task.status).lower()
-        current_priority = str(task.priority).lower()
+    # Exclude completed tasks
+    unfinished_tasks = [
+        task for task in tasks
+        if str(task.status).strip().lower() != "done"
+    ]
 
-        # Start with the existing priority
-        recommended_priority = task.priority
+    for task in unfinished_tasks:
+        status = str(task.status).strip().lower()
+        current_priority = str(task.priority).strip().lower()
 
-        # Rule 1: High priority unfinished tasks stay High
-        if current_priority == "high" and status != "done":
+        # Determine recommended priority
+        if current_priority == "high":
             recommended_priority = "High"
-
-        # Rule 2: In-progress tasks get at least Medium priority
         elif status in ["in progress", "in-progress"]:
-            if current_priority == "low":
-                recommended_priority = "Medium"
-            else:
-                recommended_priority = task.priority
-
-        # Rule 3: Todo + High priority
-        elif status == "todo" and current_priority == "high":
-            recommended_priority = "High"
-
-        # Rule 4: Todo + Medium priority
-        elif status == "todo" and current_priority == "medium":
             recommended_priority = "Medium"
-
-        # Rule 5: Completed tasks don't need urgent priority
-        elif status == "done":
+        elif current_priority == "medium":
+            recommended_priority = "Medium"
+        else:
             recommended_priority = "Low"
 
         # Generate reason
         if recommended_priority == "High":
-            if status == "done":
-                reason = "Task is completed, but it was previously marked as high priority."
-            else:
-                reason = "High-priority unfinished work should be completed first."
-
+            reason = "High-priority unfinished work should be completed first."
         elif recommended_priority == "Medium":
-            if status in ["in progress", "in-progress"]:
-                reason = "Task is currently in progress and should continue to maintain project momentum."
-            else:
-                reason = "Task is important but does not require immediate attention."
-
+            reason = "Task is important but does not require immediate attention."
         else:
-            if status == "done":
-                reason = "Task is already completed, so it does not require immediate attention."
-            else:
-                reason = "Task can be handled after higher-priority work."
+            reason = "Task can be handled after higher-priority work."
 
         prioritized_tasks.append({
             "task_id": task.id,
+            "task_name": task.name,
             "recommended_priority": recommended_priority,
             "reason": reason,
         })
 
-    # Put High first, then Medium, then Low
+    # Sort by priority
     priority_order = {
         "High": 0,
         "Medium": 1,
@@ -76,20 +57,27 @@ def generate_fallback_priorities(tasks):
 
     prioritized_tasks.sort(
         key=lambda task: priority_order.get(
-            task["recommended_priority"],
-            3
+            task["recommended_priority"], 3
         )
     )
 
-    return {
-        "prioritized_tasks": prioritized_tasks
-    }
+    return {"prioritized_tasks": prioritized_tasks}
 
 
 def prioritize_tasks(tasks):
+
+    # Exclude completed tasks
+    unfinished_tasks = [
+        task for task in tasks
+        if str(task.status).strip().lower() != "done"
+    ]
+
+    if not unfinished_tasks:
+        return {"prioritized_tasks": []}
+
     task_data = []
 
-    for task in tasks:
+    for task in unfinished_tasks:
         task_data.append({
             "id": task.id,
             "name": task.name,
@@ -101,14 +89,14 @@ def prioritize_tasks(tasks):
     prompt = f"""
 You are an expert AI project management assistant.
 
-Analyze the following project tasks and determine their recommended
-execution priority.
+Analyze the following unfinished project tasks.
 
 TASKS:
 {task_data}
 
 For every task, provide:
 - task_id
+- task_name
 - recommended_priority
 - reason
 
@@ -121,22 +109,26 @@ Return exactly this JSON structure:
     "prioritized_tasks": [
         {{
             "task_id": 1,
+            "task_name": "Create user authentication",
             "recommended_priority": "High",
-            "reason": "Short explanation"
+            "reason": "Important unfinished work."
         }}
     ]
 }}
 
 Rules:
-- Consider task status, existing priority, dependencies implied by descriptions,
+- Consider task status, existing priority, dependencies,
   and overall project importance.
 - High priority tasks should generally be completed first.
+- Do not include completed tasks.
 - Keep reasons concise.
-- Do not include markdown.
 - Return only valid JSON.
 """
 
     try:
+        if client is None:
+            raise ValueError("OpenAI API key is not configured.")
+
         response = client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
@@ -154,9 +146,35 @@ Rules:
 
         content = response.choices[0].message.content
 
-        return json.loads(content)
+        if not content:
+            raise ValueError("AI returned an empty response.")
+
+        result = json.loads(content)
+
+        # Get actual task names from the database
+        task_names = {
+            task.id: task.name
+            for task in unfinished_tasks
+        }
+
+        valid_task_ids = set(task_names.keys())
+
+        # Validate tasks and attach actual task names
+        result["prioritized_tasks"] = [
+            {
+                "task_id": item["task_id"],
+                "task_name": task_names[item["task_id"]],
+                "recommended_priority": item["recommended_priority"],
+                "reason": item["reason"],
+            }
+            for item in result.get("prioritized_tasks", [])
+            if item.get("task_id") in valid_task_ids
+            and item.get("recommended_priority") in ["High", "Medium", "Low"]
+        ]
+
+        return result
 
     except Exception as e:
         print(f"OpenAI task prioritization unavailable: {e}")
 
-        return generate_fallback_priorities(tasks)
+        return generate_fallback_priorities(unfinished_tasks)

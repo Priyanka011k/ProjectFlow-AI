@@ -1,32 +1,17 @@
-interface Project {
-  name: string
-  status: 'Planning' | 'In Progress' | 'Completed'
-  progress: number
-  dueDate: string
-}
 
-const projects: Project[] = [
-  {
-    name: 'AI Task Manager',
-    status: 'In Progress',
-    progress: 70,
-    dueDate: 'Aug 28, 2026',
-  },
-  {
-    name: 'E-Commerce Platform',
-    status: 'Completed',
-    progress: 100,
-    dueDate: 'Aug 25, 2026',
-  },
-  {
-    name: 'Portfolio Website',
-    status: 'Planning',
-    progress: 30,
-    dueDate: 'Sep 02, 2026',
-  },
-]
+import { useQuery } from '@tanstack/react-query'
+import { getProjects } from '../services/api'
 
 function ProjectList() {
+  const {
+    data: projects = [],
+    isLoading,
+    isError,
+  } = useQuery({
+    queryKey: ['projects'],
+    queryFn: getProjects,
+  })
+
   return (
     <section className="mt-8 rounded-xl border border-slate-800 bg-slate-900 p-6">
       <div className="flex items-center justify-between">
@@ -36,27 +21,35 @@ function ProjectList() {
             Keep track of your latest projects.
           </p>
         </div>
-
-        <button
-          type="button"
-          className="text-sm font-medium text-indigo-400 hover:text-indigo-300"
-        >
-          View all →
-        </button>
       </div>
+
+      {isLoading && (
+        <p className="mt-6 text-slate-400">Loading projects...</p>
+      )}
+
+      {isError && (
+        <p className="mt-6 text-red-400">
+          Failed to load projects. Please try again.
+        </p>
+      )}
+
+      {!isLoading && !isError && projects.length === 0 && (
+        <p className="mt-6 text-slate-400">
+          No projects found. Create your first project!
+        </p>
+      )}
 
       <div className="mt-6 space-y-5">
         {projects.map((project) => (
           <div
-            key={project.name}
+            key={project.id}
             className="border-b border-slate-800 pb-5 last:border-0 last:pb-0"
           >
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h3 className="font-medium">{project.name}</h3>
-
                 <p className="mt-1 text-xs text-slate-500">
-                  Due {project.dueDate}
+                  {project.description || 'No description available'}
                 </p>
               </div>
 

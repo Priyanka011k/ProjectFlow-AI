@@ -1,17 +1,26 @@
+
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 
 interface AppState {
-  selectedProjectId: string | null
-  setSelectedProject: (projectId: string | null) => void
+  selectedProjectId: number | null
+  setSelectedProject: (projectId: number | null) => void
 }
 
-const useAppStore = create<AppState>((set) => ({
-  selectedProjectId: null,
+const useAppStore = create<AppState>()(
+  persist(
+    (set) => ({
+      selectedProjectId: null,
 
-  setSelectedProject: (projectId) =>
-    set({
-      selectedProjectId: projectId,
+      setSelectedProject: (projectId) =>
+        set({
+          selectedProjectId: projectId,
+        }),
     }),
-}))
+    {
+      name: 'projectflow-storage',
+    },
+  ),
+)
 
 export default useAppStore

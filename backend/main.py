@@ -78,7 +78,23 @@ class ProjectUpdate(BaseModel):
 # GET PROJECTS
 @app.get("/api/projects")
 def get_projects(db: Session = Depends(get_db)):
-    return db.query(Project).all()
+    projects = db.query(Project).all()
+
+    for project in projects:
+        update_project_progress(project.id, db)
+
+    db.commit()
+
+    return [
+        {
+            "id": project.id,
+            "name": project.name,
+            "description": project.description,
+            "status": project.status,
+            "progress": project.progress,
+        }
+        for project in projects
+    ]
 
 
 # CREATE PROJECT

@@ -261,6 +261,7 @@ export interface AITask {
   priority: string
 }
 
+
 export async function generateAITasks(
   projectDescription: string,
 ): Promise<{ tasks: AITask[] }> {
@@ -277,12 +278,23 @@ export async function generateAITasks(
     },
   )
 
+  const data = await response.json().catch(() => null)
+
   if (!response.ok) {
-    throw new Error('Failed to generate AI tasks')
+    throw new Error(
+      data?.detail ||
+      data?.message ||
+      `AI task generation failed (${response.status})`,
+    )
   }
 
-  return response.json()
+  if (!Array.isArray(data?.tasks)) {
+    throw new Error('Invalid response: Expected a tasks array from backend.')
+  }
+
+  return data
 }
+
 
 export async function saveAITask(
   task: {
@@ -348,6 +360,7 @@ export async function generateProjectInsights(
 
 export interface PrioritizedTask {
   task_id: number
+  task_name: string
   recommended_priority: 'High' | 'Medium' | 'Low'
   reason: string
 }
