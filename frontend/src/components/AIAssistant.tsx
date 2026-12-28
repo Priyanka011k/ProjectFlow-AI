@@ -162,7 +162,7 @@ function AIAssistant() {
             >
               <div className="flex justify-between gap-3">
                 <p className="font-medium text-white">
-                  {task.task_name}
+                  {task.name}
                 </p>
 
                 <span className="text-xs text-indigo-400">
